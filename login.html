@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in - IVA Enterprise</title>
+<link rel="stylesheet" href="enterprise.css">
+</head>
+<body>
+<div class="topbar">
+  <span class="logo">IVA</span>
+  <span class="title">Enterprise Task-to-Execution</span>
+  <span class="sub">AI Humane Technologies</span>
+</div>
+<div class="wrap narrow">
+  <div class="card mt">
+    <h2>Sign in</h2>
+    <p class="hint">Supervisors and engineers sign in with their Google account. Your role is set by your email address.</p>
+    <div id="google-area">
+      <div class="g_id_signin" data-type="standard" data-size="large" data-width="320"></div>
+      <p class="muted" id="google-status">Loading Google sign-in...</p>
+    </div>
+    <div id="msg"></div>
+  </div>
+
+  <div class="card">
+    <h2>Demo sign-in <span class="badge demo">DEMO</span></h2>
+    <p class="hint">No Google account needed. For evaluation only: picks a role without verifying identity. Clearly labeled everywhere as demo.</p>
+    <div class="row">
+      <button class="btn primary" id="demo-supervisor">Enter as Supervisor</button>
+      <button class="btn orange" id="demo-engineer">Enter as Engineer</button>
+    </div>
+  </div>
+
+  <p class="center muted"><a href="/flow">View the workflow diagram</a> &middot; <a href="/">Field-notes prototype</a></p>
+</div>
+<script>
+async function post(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const d = await r.json().catch(() => ({}));
+  return { ok: r.ok, status: r.status, data: d };
+}
+function show(msg, cls) {
+  const el = document.getElementById('msg');
+  el.innerHTML = '<div class="notice ' + (cls || 'err') + '">' + msg + '</div>';
+}
+function go(role) {
+  location.href = role === 'supervisor' ? '/supervisor' : '/engineer';
+}
+async function init() {
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('err')) show(qs.get('err'));
+  const cfg = await (await fetch('/api/config')).json();
+  if (cfg.googleClientId) {
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.onerror = () => {
+      document.getElementById('google-status').textContent = 'Google sign-in could not be loaded from this network. Use the demo sign-in below.';
+    };
+    s.onload = () => {
+      google.accounts.id.initialize({
+        client_id: cfg.googleClientId,
+        // Redirect mode: the whole page goes to Google and Google posts the
+        // credential back to login_uri. Works where popups are blocked.
+        ux_mode: 'redirect',
+        login_uri: location.origin + '/api/auth/google',
+        callback: async (resp) => {
+          const r = await post('/api/auth/google', { idToken: resp.credential });
+          if (r.ok) go(r.data.role); else show(r.data.error || 'Google sign-in failed.');
+        },
+      });
+      google.accounts.id.renderButton(document.querySelector('.g_id_signin'), { type: 'standard', size: 'large', width: 320 });
+      document.getElementById('google-status').textContent = '';
+    };
+    document.head.appendChild(s);
+  } else {
+    document.getElementById('google-status').textContent = 'Google sign-in is not configured on this server yet. Use the demo sign-in below.';
+  }
+}
+document.getElementById('demo-supervisor').onclick = async () => {
+  const r = await post('/api/auth/demo', { role: 'supervisor' });
+  if (r.ok) go('supervisor'); else show(r.data.error || 'Sign-in failed.');
+};
+document.getElementById('demo-engineer').onclick = async () => {
+  const r = await post('/api/auth/demo', { role: 'engineer' });
+  if (r.ok) go('engineer'); else show(r.data.error || 'Sign-in failed.');
+};
+init();
+</script>
+</body>
+</html>
