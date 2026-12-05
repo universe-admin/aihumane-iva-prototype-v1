@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IVA - Field notes to work order | AI Humane</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">IVA</span>
+      <div>
+        <h1>Field notes to work order</h1>
+        <p class="tagline">AI Humane Technologies - Intelligent Virtual Assistant</p>
+      </div>
+    </div>
+    <span id="engineBadge" class="badge badge-warn">checking engine...</span>
+  </header>
+
+  <main>
+    <!-- Step 1: pick the visit -->
+    <section class="card">
+      <h2><span class="step">1</span> Visit</h2>
+      <div id="jobPicker" class="job-picker"></div>
+      <div id="jobMeta" class="job-meta"></div>
+    </section>
+
+    <!-- Step 2: capture -->
+    <section class="card">
+      <h2><span class="step">2</span> Field capture</h2>
+
+      <label class="field-label" for="camInput">Camera auto-fill</label>
+      <div class="cam-row">
+        <label class="btn btn-ghost cam-btn" for="camInput">Snap nameplate / note photo</label>
+        <input id="camInput" type="file" accept="image/*" capture="environment" hidden />
+        <button id="extractBtn" type="button" class="btn btn-primary" disabled>Fill fields from photo</button>
+      </div>
+      <div id="camPreview" class="photo-preview"></div>
+      <p id="camStatus" class="muted"></p>
+      <p id="camHint" class="hint" hidden>Photo field extraction needs an AI key: not set. It will fill clearly-labeled sample values instead - edit them before drafting.</p>
+
+      <label class="field-label" for="noteInput">Technician note</label>
+      <textarea id="noteInput" rows="5" placeholder="Type the visit note, or record a voice note."></textarea>
+
+      <div class="voice-row">
+        <button id="micBtn" type="button" class="btn btn-ghost">Record voice note</button>
+        <span id="micStatus" class="muted"></span>
+      </div>
+      <p id="voiceHint" class="hint" hidden>Voice transcription needs an AI key: not set. The typed note works without one.</p>
+
+      <label class="field-label">Readings</label>
+      <div id="readings" class="readings"></div>
+
+      <label class="field-label" for="photoInput">Photos</label>
+      <input id="photoInput" type="file" accept="image/*" multiple />
+      <div id="photoPreview" class="photo-preview"></div>
+      <p id="photoHint" class="hint" hidden>Photos are attached to the work order. AI photo analysis needs an AI key: not set.</p>
+
+      <button id="draftBtn" type="button" class="btn btn-primary">Generate draft lines</button>
+    </section>
+
+    <!-- Live assist: continuous camera + voice, hands-free -->
+    <section class="card" id="liveCard">
+      <h2><span class="step">L</span> Live assist <span class="badge badge-beta">hands-free beta</span></h2>
+      <p class="muted">Point the phone camera at the equipment and describe the visit out loud.
+        IVA analyzes live frames and transcribes what you say, filling the note and readings as you go.
+        Roadmap: the same mode on smartglasses.</p>
+      <div class="live-row">
+        <button id="liveBtn" type="button" class="btn btn-primary">Start live assist</button>
+        <span id="liveStatus" class="muted"></span>
+      </div>
+      <div id="livePanel" class="live-panel" hidden>
+        <video id="liveVideo" autoplay playsinline muted></video>
+        <div class="live-side">
+          <button id="snapBtn" type="button" class="btn btn-ghost">Analyze this frame now</button>
+          <div id="liveFeed" class="live-feed"></div>
+        </div>
+      </div>
+      <p id="liveHint" class="hint" hidden>Voice transcription runs on your browser's speech service (Chrome or Edge, phone or desktop). Frame analysis needs an AI key: not set, so frames fill clearly-labeled sample values instead - edit them before drafting.</p>
+    </section>
+
+    <!-- Step 3: human approval -->
+    <section class="card" id="draftCard" hidden>
+      <h2><span class="step">3</span> Supervisor approval</h2>
+      <p id="engineNote" class="muted"></p>
+      <div id="lines"></div>
+    </section>
+
+    <!-- Step 4: finalize -->
+    <section class="card" id="finalCard" hidden>
+      <h2><span class="step">4</span> Work order</h2>
+      <p id="pendingWarn" class="hint warn" hidden>Approve or reject every draft line before finalizing.</p>
+      <button id="finalBtn" type="button" class="btn btn-primary">Finalize work order</button>
+      <pre id="workOrder" class="work-order" hidden></pre>
+      <button id="copyBtn" type="button" class="btn btn-ghost" hidden>Copy work order</button>
+      <span id="copyStatus" class="muted"></span>
+    </section>
+  </main>
+
+  <footer class="footer">
+    Prototype for the Create AI Agents Championship. Sample data only.
+    Approved lines become the work order; nothing is sent anywhere.
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
