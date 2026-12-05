@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engineer - IVA Enterprise</title>
+<link rel="stylesheet" href="enterprise.css">
+</head>
+<body>
+<div class="topbar">
+  <span class="logo">IVA</span>
+  <span class="title">Field Engineer</span>
+  <span class="sub">Your assigned inspections</span>
+  <span class="spacer"></span>
+  <span class="who" id="who"></span>
+  <button class="btn ghost small" id="logout">Sign out</button>
+</div>
+<div class="wrap">
+  <div id="msg"></div>
+
+  <div class="card">
+    <h2>My tickets</h2>
+    <p class="hint">Accept a ticket to start the inspection. Rejected tickets come back here with the supervisor's note.</p>
+    <div id="tasklist"></div>
+  </div>
+
+  <div id="work" style="display:none">
+    <div class="card">
+      <h2 id="w-name"></h2>
+      <div class="meta" id="w-meta" style="color:var(--ink-soft);font-size:12.5px"></div>
+      <div class="desc mt" id="w-desc"></div>
+      <div class="actions mt">
+        <button class="btn primary" id="btn-accept">Accept</button>
+        <button class="btn orange" id="btn-start">Start inspection</button>
+        <button class="btn ghost" id="btn-close">Close</button>
+      </div>
+    </div>
+
+    <div class="card" id="cam-card" style="display:none">
+      <h2>Camera inspection</h2>
+      <p class="hint">Point at the oranges and capture. IVA draws a box around each orange and labels it Good, Bad, or Needs review. A plain upload also works when the camera is not available.</p>
+      <div class="camstage">
+        <video id="cam" autoplay playsinline muted></video>
+        <canvas id="still" style="display:none"></canvas>
+        <div class="overlay" id="overlay"></div>
+      </div>
+      <div class="actions mt">
+        <button class="btn orange" id="btn-capture">Capture &amp; analyze</button>
+        <label class="btn ghost" for="file-up">Upload photo<input id="file-up" type="file" accept="image/*" style="display:none"></label>
+        <span class="muted" id="cam-status"></span>
+      </div>
+      <hr style="border:none;border-top:1px solid #d7dce8;margin:16px 0">
+      <h3 style="margin:0 0 4px;font-size:16px">Live assist <span id="live-mode-badge" style="display:none"></span></h3>
+      <p class="hint">Continuous AI watching of the camera: a frame is analyzed about every 2.5 seconds and boxes and verdicts update live over the video. Your voice is transcribed in the browser while live assist runs and is appended to your report. Frame budget and spend caps apply; if the AI pauses, the feed switches to clearly labeled sample analysis.</p>
+      <div class="actions">
+        <button class="btn primary" id="btn-live">Start live assist</button>
+        <span class="muted" id="live-status"></span>
+      </div>
+      <div id="live-verdict" class="mt"></div>
+      <div id="speech-wrap" style="display:none">
+        <div class="field mt"><label>Live voice transcript</label>
+          <div class="chatlog" id="live-transcript" style="max-height:110px;font-size:13px"></div>
+          <p class="hint" id="speech-note"></p>
+        </div>
+      </div>
+      <div id="ai-report"></div>
+      <div class="field mt"><label>Your report to the supervisor</label>
+        <textarea id="comments" placeholder="e.g. Batch B-114: mostly good, 3 rotten removed."></textarea></div>
+      <button class="btn green" id="btn-submit">Submit for review</button>
+    </div>
+
+    <div class="card" id="chat-card" style="display:none">
+      <h2>Ask IVA about this ticket <span id="chat-demo"></span></h2>
+      <p class="hint">Grounded in this ticket's details and its latest analysis. Free text, not canned replies.</p>
+      <div class="chatlog" id="chatlog"></div>
+      <div class="chatrow">
+        <input id="chat-in" placeholder="e.g. IVA, are these oranges good or bad?">
+        <button class="btn primary" id="chat-send">Send</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+let me = null, current = null, stream = null;
+async function api(url, opts) {
+  const r = await fetch(url, opts && opts.body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(opts.body) } : opts);
+  if (r.status === 401 || r.status === 403) { location.href = '/login'; throw new Error('auth'); }
+  const d = await r.json().catch(() => ({}));
+  return { ok: r.ok, data: d };
+}
+function show(msg, cls) { const el = document.getElementById('msg'); el.innerHTML = '<div class="notice ' + (cls || 'info') + '">' + msg + '</div>'; el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+async function init() {
+  const m = await api('/api/me');
+  me = m.data;
+  document.getElementById('who').innerHTML = me.demo
+    ? 'Demo engineer <span class="badge demo">DEMO</span>'
+    : '<b>' + esc(me.name || me.email) + '</b>';
+  loadTasks();
+}
+
+async function loadTasks() {
+  const el = document.getElementById('tasklist');
+  el.innerHTML = '<p class="muted">Loading tickets...</p>';
+  const r = await api('/api/tasks');
+  if (!r.ok) { el.innerHTML = '<div class="notice err">Could not load tickets (' + esc(r.data.error || 'server error') + '). <a href="javascript:loadTasks()">Retry</a></div>'; return; }
+  const tasks = r.data.tasks || [];
+  if (!tasks.length) { el.innerHTML = '<p class="muted">No tickets assigned to you yet.</p>'; return; }
+  el.innerHTML = tasks.map(t =>
+    '<div class="card taskcard" style="margin-bottom:10px">' +
+    '<div class="top"><span class="name">' + esc(t.title) + '</span>' +
+    '<span class="badge ' + t.status + '">' + t.status.replace('_', ' ') + '</span>' +
+    '<span class="badge prio-' + esc(t.priority) + '">' + esc(t.priority) + '</span></div>' +
+    '<div class="meta"><span>' + esc(t.ticketId || t.id) + '</span>' +
+    (t.dueDate ? '<span>due: ' + esc(t.dueDate) + '</span>' : '') + '<span>from: ' + esc(t.createdBy) + '</span></div>' +
+    (t.description ? '<div class="desc">' + esc(t.description) + '</div>' : '') +
+    (t.status === 'rejected' && t.reviewNote ? '<div class="notice warn" style="margin-top:6px">Sent back: ' + esc(t.reviewNote) + '</div>' : '') +
+    '<div class="actions"><button class="btn small primary" onclick="openTask(\'' + t.id + '\')">Open</button></div>' +
+    '</div>'
+  ).join('');
+}
+
+async function openTask(id) {
+  const r = await api('/api/tasks/' + id);
+  current = r.data.task;
+  document.getElementById('work').style.display = '';
+  document.getElementById('w-name').textContent = current.title + ' (' + (current.ticketId || current.id) + ')';
+  document.getElementById('w-meta').innerHTML =
+    'status: <b>' + current.status.replace('_', ' ') + '</b> &middot; priority: ' + esc(current.priority) +
+    (current.dueDate ? ' &middot; due: ' + esc(current.dueDate) : '');
+  document.getElementById('w-desc').textContent = current.description || '';
+  document.getElementById('btn-accept').style.display = current.status === 'assigned' ? '' : 'none';
+  const active = current.status === 'accepted' || current.status === 'in_progress';
+  document.getElementById('btn-start').style.display = active ? '' : 'none';
+  document.getElementById('cam-card').style.display = current.status === 'in_progress' ? '' : 'none';
+  document.getElementById('chat-card').style.display = active || current.status === 'submitted' ? '' : 'none';
+  if (current.inspection && current.inspection.classification) {
+    renderReport({ overall: current.inspection.classification, summary: current.inspection.summary, oranges: current.inspection.detections }, null);
+  } else {
+    document.getElementById('ai-report').innerHTML = '';
+  }
+  document.getElementById('work').scrollIntoView({ behavior: 'smooth' });
+}
+document.getElementById('btn-close').onclick = () => { document.getElementById('work').style.display = 'none'; stopCam(); };
+
+document.getElementById('btn-accept').onclick = async () => {
+  const r = await api('/api/tasks/' + current.id + '/accept', { body: {} });
+  if (r.ok) { show('Accepted. You can start the inspection when ready.', 'ok'); openTask(current.id); }
+  else show(r.data.error || 'Could not accept.', 'err');
+};
+
+document.getElementById('btn-start').onclick = async () => {
+  const r = await api('/api/tasks/' + current.id + '/start', { body: {} });
+  if (!r.ok) { show(r.data.error || 'Could not start.', 'err'); return; }
+  current = r.data.task;
+  document.getElementById('w-meta').innerHTML =
+    'status: <b>' + current.status.replace('_', ' ') + '</b> &middot; priority: ' + esc(current.priority) +
+    (current.dueDate ? ' &middot; due: ' + esc(current.dueDate) : '');
+  document.getElementById('btn-accept').style.display = 'none';
+  document.getElementById('btn-start').style.display = 'none';
+  document.getElementById('cam-card').style.display = '';
+  document.getElementById('chat-card').style.display = '';
+  startCam();
+};
+
+async function startCam() {
+  const st = document.getElementById('cam-status');
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    document.getElementById('cam').srcObject = stream;
+    st.textContent = 'Camera live.';
+  } catch (e) {
+    st.textContent = 'Camera not available here - use Upload photo.';
+  }
+}
+function stopCam() { if (typeof stopLive === 'function') stopLive(); if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
+
+function shrinkAndGet(source) {
+  // Downscale to max 960px on the long edge so payloads stay small.
+  const w = source.videoWidth || source.width, h = source.videoHeight || source.height;
+  const scale = Math.min(1, 960 / Math.max(w, h));
+  const c = document.getElementById('still');
+  c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+  c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
+  c.style.display = 'block';
+  document.getElementById('cam').style.display = 'none';
+  return c.toDataURL('image/jpeg', 0.8);
+}
+
+document.getElementById('btn-capture').onclick = async () => {
+  const v = document.getElementById('cam');
+  if (!stream || !v.videoWidth) { show('No live camera frame - upload a photo instead.', 'warn'); return; }
+  const dataUrl = shrinkAndGet(v);
+  await analyze(dataUrl.split(',')[1], 'image/jpeg');
+};
+
+document.getElementById('file-up').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const dataUrl = await new Promise(res => { const rd = new FileReader(); rd.onload = () => res(rd.result); rd.readAsDataURL(f); });
+  const img = new Image();
+  img.onload = async () => { const shrunk = shrinkAndGet(img); await analyze(shrunk.split(',')[1], 'image/jpeg'); };
+  img.src = dataUrl;
+};
+
+async function analyze(base64, mime) {
+  const st = document.getElementById('cam-status');
+  st.textContent = 'Analyzing...';
+  const r = await api('/api/tasks/' + current.id + '/inspect', { body: { image: base64, mime } });
+  st.textContent = '';
+  if (!r.ok) { show(r.data.error || 'Analysis failed.', 'err'); return; }
+  if (r.data.fallback) show(r.data.fallback, 'warn');
+  current.inspection.classification = r.data.result.overall;
+  current.inspection.summary = r.data.result.summary;
+  renderReport(r.data.result, r.data.result.oranges);
+}
+
+function renderReport(result, dets) {
+  const demo = result.demo || (result.summary || '').indexOf('demo') >= 0;
+  const c = { good: 0, bad: 0, review: 0 };
+  (result.oranges || []).forEach(o => { c[o.classification] = (c[o.classification] || 0) + 1; });
+  const reasons = [];
+  (result.oranges || []).forEach(o => (o.reasons || []).forEach(x => reasons.push(x)));
+  document.getElementById('ai-report').innerHTML =
+    '<div class="notice ' + (demo ? 'warn' : 'ok') + '" style="margin-top:12px">' +
+    '<b>Verdict: ' + esc((result.overall || 'review').toUpperCase()) + '</b> - ' + esc(result.summary || '') +
+    '<br>good: <b>' + c.good + '</b> &middot; bad: <b>' + c.bad + '</b> &middot; needs review: <b>' + c.review + '</b>' +
+    (demo ? '<br><i>Demo analysis - the AI key is not active on this server, counts are simulated for evaluation.</i>' : '') +
+    '</div>' +
+    (reasons.length ? '<ul class="muted">' + reasons.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '');
+  if (dets && dets.length) drawBoxes(dets);
+  document.getElementById('chat-demo').innerHTML = demo ? '<span class="badge demo">demo chat</span>' : '';
+}
+
+function drawBoxes(dets) {
+  const ov = document.getElementById('overlay');
+  const c = document.getElementById('still');
+  ov.innerHTML = '';
+  const sx = ov.clientWidth / c.width, sy = ov.clientHeight / c.height;
+  dets.forEach(d => {
+    const cls = d.classification === 'bad' ? 'bad' : (d.classification === 'review' ? 'review' : '');
+    const box = document.createElement('div');
+    box.className = 'detbox ' + cls;
+    box.style.left = (d.box.x * 100 * sx) + '%';
+    box.style.top = (d.box.y * 100 * sy) + '%';
+    box.style.width = (d.box.w * 100 * sx) + '%';
+    box.style.height = (d.box.h * 100 * sy) + '%';
+    box.innerHTML = '<span>' + esc(d.classification) + '</span>';
+    ov.appendChild(box);
+  });
+}
+
+// ---------------- Live assist (continuous VLM + browser voice transcript) --
+const LIVE_EVERY_MS = 2500;
+let liveTimer = null, liveBusy = false;
+let speechRec = null, speechWanted = false, transcriptLines = [];
+
+async function liveFrame() {
+  if (liveBusy) return;
+  const v = document.getElementById('cam');
+  if (!stream || !v.videoWidth) return;
+  liveBusy = true;
+  try {
+    const scale = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(v.videoWidth * scale); c.height = Math.round(v.videoHeight * scale);
+    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+    const r = await api('/api/assist/frame', { body: { image: c.toDataURL('image/jpeg', 0.6).split(',')[1], mime: 'image/jpeg', taskId: current ? current.id : null } });
+    if (r.ok) renderLive(r.data);
+  } finally { liveBusy = false; }
+}
+
+function renderLive(d) {
+  const badge = document.getElementById('live-mode-badge');
+  badge.style.display = '';
+  badge.className = 'badge ' + (d.mode === 'live' ? 'ok' : 'demo');
+  badge.textContent = d.mode === 'live' ? 'LIVE AI - Claude on Bedrock' : 'DEMO ANALYSIS';
+  const b = d.budget || {};
+  document.getElementById('live-status').textContent =
+    'AI frames analyzed this hour: ' + (b.framesThisHour || 0) + ' / ' + (b.maxFramesPerHour || '?');
+  const res = d.result || {};
+  document.getElementById('live-verdict').innerHTML =
+    '<div class="notice ' + (d.mode === 'live' ? 'ok' : 'warn') + '">' +
+    '<b>' + esc((res.overall || 'review').toUpperCase()) + '</b> - ' + esc(res.summary || '') +
+    (d.fallback ? '<br><i>' + esc(d.fallback) + '</i>' : '') + '</div>';
+  if (document.getElementById('still').style.display !== 'block') drawLiveBoxes(res.oranges || []);
+}
+
+function drawLiveBoxes(dets) {
+  const ov = document.getElementById('overlay');
+  ov.innerHTML = '';
+  dets.forEach(d => {
+    const cls = d.classification === 'bad' ? 'bad' : (d.classification === 'review' ? 'review' : '');
+    const box = document.createElement('div');
+    box.className = 'detbox ' + cls;
+    box.style.left = (d.box.x * 100) + '%';
+    box.style.top = (d.box.y * 100) + '%';
+    box.style.width = (d.box.w * 100) + '%';
+    box.style.height = (d.box.h * 100) + '%';
+    box.innerHTML = '<span>' + esc(d.classification) + '</span>';
+    ov.appendChild(box);
+  });
+}
+
+function startSpeech() {
+  const wrap = document.getElementById('speech-wrap');
+  const note = document.getElementById('speech-note');
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  wrap.style.display = '';
+  if (!SR) {
+    note.textContent = 'Live voice transcription is not supported in this browser (iPhone/iPad Safari does not offer the Web Speech API). It works in Chrome and Edge on Android, Mac and Windows. You can still type your report below.';
+    return;
+  }
+  note.textContent = 'Transcribed by the browser speech engine (Chrome/Edge; not available on iOS Safari). Unedited, may contain errors. It is appended to your report when you submit.';
+  speechWanted = true;
+  speechRec = new SR();
+  speechRec.continuous = true;
+  speechRec.interimResults = true;
+  speechRec.lang = 'en-IN';
+  speechRec.onresult = (e) => {
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const t = e.results[i][0].transcript.trim();
+      if (e.results[i].isFinal) { if (t) transcriptLines.push(t); } else interim += t + ' ';
+    }
+    renderTranscript(interim);
+  };
+  speechRec.onerror = (e) => {
+    if (e.error === 'not-allowed') { speechWanted = false; note.textContent = 'Microphone permission denied - transcript off. Type your report below.'; }
+  };
+  speechRec.onend = () => { if (speechWanted) { try { speechRec.start(); } catch (e) {} } };
+  try { speechRec.start(); } catch (e) {}
+}
+function renderTranscript(interim) {
+  const el = document.getElementById('live-transcript');
+  el.innerHTML = transcriptLines.map(l => '<div>' + esc(l) + '</div>').join('') +
+    (interim ? '<div class="muted"><i>' + esc(interim) + '</i></div>' : '');
+  el.scrollTop = el.scrollHeight;
+}
+function stopSpeech() {
+  speechWanted = false;
+  if (speechRec) { try { speechRec.stop(); } catch (e) {} speechRec = null; }
+}
+function stopLive() {
+  if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+  stopSpeech();
+  document.getElementById('btn-live').textContent = 'Start live assist';
+  document.getElementById('live-status').textContent = 'Live assist off.';
+}
+
+document.getElementById('btn-live').onclick = async () => {
+  if (liveTimer) { stopLive(); return; }
+  if (!stream || !document.getElementById('cam').videoWidth) await startCam();
+  if (!stream) { show('Live assist needs the camera. Single captures and photo upload still work.', 'warn'); return; }
+  document.getElementById('still').style.display = 'none';
+  document.getElementById('cam').style.display = '';
+  transcriptLines = [];
+  document.getElementById('live-transcript').innerHTML = '';
+  document.getElementById('btn-live').textContent = 'Stop live assist';
+  liveTimer = setInterval(liveFrame, LIVE_EVERY_MS);
+  liveFrame();
+  startSpeech();
+};
+
+document.getElementById('btn-submit').onclick = async () => {
+  let comments = document.getElementById('comments').value.trim();
+  if (transcriptLines.length) {
+    comments = (comments ? comments + '\n\n' : '') +
+      '[Live-assist voice transcript - browser speech recognition, unedited, may contain errors]\n' +
+      transcriptLines.join('\n');
+  }
+  const r = await api('/api/tasks/' + current.id + '/submit', { body: { comments } });
+  if (r.ok) { show('Submitted to the supervisor for review.', 'ok'); stopCam(); document.getElementById('work').style.display = 'none'; loadTasks(); }
+  else show(r.data.error || 'Submit failed.', 'err');
+};
+
+document.getElementById('chat-send').onclick = async () => {
+  const inp = document.getElementById('chat-in');
+  const message = inp.value.trim(); if (!message) return;
+  inp.value = '';
+  const log = document.getElementById('chatlog');
+  log.innerHTML += '<div class="q">' + esc(message) + '</div>';
+  log.scrollTop = log.scrollHeight;
+  const r = await api('/api/tasks/' + current.id + '/chat', { body: { message } });
+  log.innerHTML += '<div class="a">' + esc(r.ok ? (r.data.reply || '') : (r.data.error || 'No answer.')) + '</div>';
+  log.scrollTop = log.scrollHeight;
+};
+document.getElementById('chat-in').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('chat-send').click(); });
+
+document.getElementById('logout').onclick = async () => { await api('/api/auth/logout', { body: {} }); location.href = '/login'; };
+init().catch(() => {});
+</script>
+</body>
+</html>
