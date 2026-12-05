@@ -1,0 +1,44 @@
+services:
+  iva:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      # The app starts fine with no .env file and no keys.
+      # Set keys in your shell or a .env file to enable AI features:
+      # AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY = Claude on AWS Bedrock
+      #   photo extraction (camera auto-fill), tried first
+      # ANTHROPIC_API_KEY = Claude photo extraction, direct API
+      # OPENAI_API_KEY    = AI drafting, voice transcription, photo extraction
+      - PORT=3000
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-}
+      - AWS_REGION=${AWS_REGION:-ap-south-1}
+      - AWS_BEDROCK_MODEL=${AWS_BEDROCK_MODEL:-in.anthropic.claude-haiku-4-5-20251001-v1:0}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      # Optional: users+tasks in Postgres, sessions in Redis. Without these
+      # the app uses the JSON task file and signed-cookie sessions.
+      - DATABASE_URL=${DATABASE_URL:-}
+      - REDIS_URL=${REDIS_URL:-}
+    depends_on:
+      - db
+      - redis
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: iva
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-iva-dev-only}
+      POSTGRES_DB: iva
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Small footprint for tiny VMs.
+    command: postgres -c shared_buffers=32MB -c work_mem=4MB
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --maxmemory 32mb --maxmemory-policy allkeys-lru
+
+volumes:
+  pgdata:
