@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enterprise Workflow - IVA Enterprise</title>
+<style>
+  :root {
+    --bg: #060608;
+    --ink: #f2f4f8;
+    --ink-soft: #9aa3b2;
+    --card-dark: #14161c;
+    --card-dark-2: #1b1f28;
+    --line: #2a2f3a;
+    --lav: #e9ebf8;
+    --lav-ink: #171a26;
+    --green-bg: #e7f4ec;
+    --green-pill-bg: #0f2e1c;
+    --green: #34d17b;
+    --red: #f87171;
+    --red-bg: #331517;
+    --amber: #fbbf24;
+    --amber-bg: #352c10;
+    --orange: #f2994a;
+    --blue: #5b8def;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  .fw-top {
+    display: flex; align-items: center; gap: 10px;
+    padding: 14px 16px; border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; background: rgba(6,6,8,.92); backdrop-filter: blur(6px); z-index: 5;
+  }
+  .fw-logo {
+    width: 30px; height: 30px; border-radius: 8px; background: var(--orange);
+    color: #1a1206; font-weight: 800; font-size: 13px;
+    display: flex; align-items: center; justify-content: center; letter-spacing: .5px;
+  }
+  .fw-title { font-weight: 700; font-size: 16px; }
+  .fw-spacer { flex: 1; }
+  .fw-signin {
+    color: var(--ink); text-decoration: none; font-size: 13px; font-weight: 600;
+    border: 1px solid var(--line); border-radius: 8px; padding: 7px 14px; min-height: 36px;
+    display: inline-flex; align-items: center;
+  }
+  .fw-wrap { max-width: 480px; margin: 0 auto; padding: 22px 16px 70px; }
+  .fw-hint { color: var(--ink-soft); font-size: 13px; text-align: center; margin: 0 0 18px; }
+
+  .fw-card { border-radius: 16px; padding: 20px 18px; text-align: center; cursor: pointer;
+             transition: transform .1s ease, filter .1s ease; }
+  .fw-card:active { transform: scale(.985); }
+  .fw-card:hover { filter: brightness(1.03); }
+  .fw-card h3 { margin: 0; font-size: 19px; font-weight: 700; }
+  .fw-card p { margin: 4px 0 0; font-size: 14px; }
+
+  .fw-light { background: var(--lav); color: var(--lav-ink); }
+  .fw-light p { color: #525a70; }
+  .fw-lightgreen { background: var(--green-bg); color: var(--lav-ink); }
+  .fw-lightgreen p { color: #3f5a4a; }
+
+  .fw-icon { width: 26px; height: 26px; margin-bottom: 6px; }
+
+  .fw-arrow { display: flex; justify-content: center; padding: 8px 0; color: #8b93a3; }
+  .fw-arrow svg { width: 20px; height: 20px; }
+
+  .fw-chips { display: flex; gap: 10px; }
+  .fw-chip {
+    flex: 1; background: var(--card-dark); border: 1px solid var(--line);
+    border-radius: 12px; padding: 14px 6px; text-align: center; cursor: pointer;
+  }
+  .fw-chip b { display: block; font-size: 15px; }
+  .fw-chip span { color: var(--ink-soft); font-size: 12.5px; }
+
+  .fw-iva {
+    background: var(--card-dark); border: 1.5px solid var(--orange);
+    border-radius: 18px; padding: 16px 14px; cursor: pointer; text-align: center;
+  }
+  .fw-iva-head { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 12px; }
+  .fw-iva-head h3 { margin: 0; font-size: 18px; font-weight: 700; color: var(--ink); }
+  .fw-iva-hero { border-radius: 12px; overflow: hidden; margin-bottom: 12px; border: 1px solid var(--line); }
+  .fw-iva-hero svg { display: block; width: 100%; height: auto; }
+  .fw-tiles { display: flex; gap: 10px; margin-bottom: 10px; }
+  .fw-tile {
+    flex: 1; background: var(--card-dark-2); border-radius: 12px; padding: 16px 8px 14px;
+    font-weight: 600; font-size: 15px; color: var(--ink);
+  }
+  .fw-tile svg { width: 22px; height: 22px; display: block; margin: 0 auto 8px; color: #c8cfdb; }
+  .fw-aibar { background: var(--card-dark-2); border-radius: 12px; padding: 14px 10px; }
+  .fw-aibar b { display: block; font-size: 15.5px; }
+  .fw-aibar span { color: var(--ink-soft); font-size: 13px; }
+
+  .fw-verdicts { display: flex; gap: 8px; justify-content: center; padding: 2px 0; }
+  .fw-verdict { border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 700; }
+  .fw-verdict.good { background: var(--green-pill-bg); color: var(--green); }
+  .fw-verdict.bad { background: var(--red-bg); color: var(--red); }
+  .fw-verdict.unc { background: var(--amber-bg); color: var(--amber); }
+
+  .fw-pill {
+    background: var(--green-pill-bg); color: var(--green); border-radius: 999px;
+    padding: 13px 18px; text-align: center; font-weight: 700; font-size: 14.5px; cursor: pointer;
+  }
+
+  .fw-detail {
+    margin-top: 22px; background: var(--card-dark); border: 1px solid var(--line);
+    border-radius: 14px; padding: 16px 18px;
+  }
+  .fw-detail h4 { margin: 0 0 6px; font-size: 15.5px; }
+  .fw-detail p { margin: 0; color: var(--ink-soft); font-size: 14px; }
+  .fw-detail .fw-screen { color: var(--orange); font-weight: 600; }
+  .fw-foot { text-align: center; color: #6b7382; font-size: 12.5px; margin-top: 26px; }
+  .fw-foot a { color: var(--ink-soft); }
+
+  @media (min-width: 700px) {
+    .fw-wrap { max-width: 560px; padding-top: 34px; }
+    .fw-card h3 { font-size: 20px; }
+  }
+</style>
+</head>
+<body>
+<div class="fw-top">
+  <span class="fw-logo">IVA</span>
+  <span class="fw-title">Enterprise Workflow</span>
+  <span class="fw-spacer"></span>
+  <a class="fw-signin" href="/login">Sign in</a>
+</div>
+<div class="fw-wrap">
+  <p class="fw-hint">Task to execution, end to end. Tap any step to see what happens there and which screen implements it.</p>
+
+  <!-- 1. Supervisor -->
+  <div class="fw-card fw-light" data-d="supervisor">
+    <svg class="fw-icon" viewBox="0 0 24 24" fill="none" stroke="#5b8def" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>
+    <h3>Supervisor</h3>
+    <p>Assigns operational task</p>
+  </div>
+  <div class="fw-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16m0 0l-6-6m6 6l6-6"/></svg></div>
+
+  <!-- 2. Ticketing platforms -->
+  <div class="fw-chips">
+    <div class="fw-chip" data-d="ticket"><b>Jira</b><span>Ticket</span></div>
+    <div class="fw-chip" data-d="ticket"><b>ServiceNow</b><span>Incident</span></div>
+    <div class="fw-chip" data-d="ticket"><b>Zoho</b><span>Task</span></div>
+  </div>
+  <div class="fw-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16m0 0l-6-6m6 6l6-6"/></svg></div>
+
+  <!-- 3. Engineer dashboard -->
+  <div class="fw-card fw-lightgreen" data-d="engineer">
+    <h3>Engineer Dashboard</h3>
+    <p>Gmail authentication &middot; Assigned tasks</p>
+  </div>
+  <div class="fw-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16m0 0l-6-6m6 6l6-6"/></svg></div>
+
+  <!-- 4. IVA Visual Assistant -->
+  <div class="fw-iva" data-d="iva">
+    <div class="fw-iva-head">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f2994a" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>
+      <h3>IVA Visual Assistant</h3>
+    </div>
+    <div class="fw-iva-hero">
+      <!-- Own illustration: the engineer's camera view with AI detection boxes -->
+      <svg viewBox="0 0 400 210" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Illustration: phone camera view of oranges with AI detection boxes">
+        <defs>
+          <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#0e3a22"/><stop offset="1" stop-color="#07160d"/>
+          </linearGradient>
+        </defs>
+        <rect width="400" height="210" fill="url(#g1)"/>
+        <!-- phone frame -->
+        <rect x="120" y="14" width="160" height="182" rx="18" fill="#0b0d12" stroke="#2a2f3a" stroke-width="2"/>
+        <rect x="130" y="24" width="140" height="142" rx="8" fill="#12351f"/>
+        <!-- oranges -->
+        <g>
+          <circle cx="158" cy="52" r="15" fill="#f2994a"/><circle cx="196" cy="48" r="15" fill="#f2994a"/>
+          <circle cx="236" cy="54" r="15" fill="#f2994a"/><circle cx="150" cy="92" r="15" fill="#f2994a"/>
+          <circle cx="190" cy="90" r="15" fill="#f2994a"/><circle cx="232" cy="96" r="15" fill="#e2822f"/>
+          <circle cx="170" cy="130" r="15" fill="#f2994a"/><circle cx="214" cy="132" r="15" fill="#f2994a"/>
+        </g>
+        <!-- detection boxes -->
+        <g fill="none" stroke-width="2">
+          <rect x="141" y="35" width="34" height="34" rx="4" stroke="#34d17b"/>
+          <rect x="179" y="31" width="34" height="34" rx="4" stroke="#34d17b"/>
+          <rect x="219" y="37" width="34" height="34" rx="4" stroke="#34d17b"/>
+          <rect x="133" y="75" width="34" height="34" rx="4" stroke="#34d17b"/>
+          <rect x="173" y="73" width="34" height="34" rx="4" stroke="#34d17b"/>
+          <rect x="215" y="79" width="34" height="34" rx="4" stroke="#f87171"/>
+          <rect x="153" y="113" width="34" height="34" rx="4" stroke="#34d17b"/>
+          <rect x="197" y="115" width="34" height="34" rx="4" stroke="#fbbf24"/>
+        </g>
+        <!-- box labels -->
+        <g font-family="Arial, sans-serif" font-size="8" font-weight="bold">
+          <rect x="141" y="27" width="26" height="9" rx="2" fill="#34d17b"/><text x="144" y="34" fill="#062312">GOOD</text>
+          <rect x="219" y="29" width="26" height="9" rx="2" fill="#34d17b"/><text x="222" y="36" fill="#062312">GOOD</text>
+          <rect x="215" y="71" width="22" height="9" rx="2" fill="#f87171"/><text x="218" y="78" fill="#2b0d0d">BAD</text>
+          <rect x="197" y="107" width="30" height="9" rx="2" fill="#fbbf24"/><text x="200" y="114" fill="#2e2408">CHECK</text>
+        </g>
+        <!-- verdict bar -->
+        <rect x="130" y="172" width="140" height="16" rx="8" fill="#0f2e1c"/>
+        <text x="200" y="183" font-family="Arial, sans-serif" font-size="9" font-weight="bold" fill="#34d17b" text-anchor="middle">6 GOOD &#183; 1 BAD &#183; 1 REVIEW</text>
+        <!-- side panel: mini report -->
+        <g>
+          <rect x="292" y="30" width="92" height="150" rx="10" fill="#0b0d12" stroke="#2a2f3a" stroke-width="1.5"/>
+          <rect x="300" y="40" width="76" height="8" rx="4" fill="#2a2f3a"/>
+          <rect x="300" y="56" width="56" height="40" rx="6" fill="#12351f"/>
+          <circle cx="328" cy="76" r="13" fill="none" stroke="#34d17b" stroke-width="5" stroke-dasharray="66 18" stroke-linecap="round" transform="rotate(-90 328 76)"/>
+          <rect x="300" y="104" width="76" height="6" rx="3" fill="#1b1f28"/>
+          <rect x="300" y="116" width="60" height="6" rx="3" fill="#1b1f28"/>
+          <rect x="300" y="128" width="68" height="6" rx="3" fill="#1b1f28"/>
+          <rect x="300" y="146" width="76" height="24" rx="6" fill="#0f2e1c"/>
+          <text x="338" y="161" font-family="Arial, sans-serif" font-size="8" font-weight="bold" fill="#34d17b" text-anchor="middle">AI REPORT</text>
+        </g>
+        <!-- caption chip -->
+        <rect x="12" y="182" width="118" height="18" rx="9" fill="#0b0d12" opacity=".85"/>
+        <text x="71" y="194" font-family="Arial, sans-serif" font-size="9" fill="#9aa3b2" text-anchor="middle">IVA field inspection view</text>
+      </svg>
+    </div>
+    <div class="fw-tiles">
+      <div class="fw-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        Live Camera
+      </div>
+      <div class="fw-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/></svg>
+        Voice Assistant
+      </div>
+    </div>
+    <div class="fw-aibar">
+      <b>AI Detection &amp; Classification</b>
+      <span>Good &middot; Bad &middot; Manual Review</span>
+    </div>
+  </div>
+
+  <!-- verdict branch -->
+  <div class="fw-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16m0 0l-6-6m6 6l6-6"/></svg></div>
+  <div class="fw-verdicts">
+    <span class="fw-verdict good">Good</span>
+    <span class="fw-verdict bad">Bad</span>
+    <span class="fw-verdict unc">Uncertain</span>
+  </div>
+  <div class="fw-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16m0 0l-6-6m6 6l6-6"/></svg></div>
+
+  <!-- 5. Inspection report -->
+  <div class="fw-card fw-light" data-d="report">
+    <h3>Inspection Report</h3>
+    <p>Images &middot; AI findings &middot; Engineer verification</p>
+  </div>
+  <div class="fw-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16m0 0l-6-6m6 6l6-6"/></svg></div>
+
+  <!-- 6. Supervisor approval -->
+  <div class="fw-card fw-lightgreen" data-d="approval">
+    <h3>Supervisor Approval</h3>
+    <p>Approve &middot; Reject &middot; Request reinspection</p>
+  </div>
+  <div class="fw-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16m0 0l-6-6m6 6l6-6"/></svg></div>
+
+  <!-- 7. Closed -->
+  <div class="fw-pill" data-d="closed">Enterprise Ticket Updated &middot; Task Closed</div>
+
+  <div class="fw-detail" id="detail">
+    <h4 id="d-title">How this maps to the live app</h4>
+    <p id="d-body">Every step above is live in this deployment. The supervisor assigns, the engineer inspects with the camera, IVA classifies each orange, and the supervisor approves. AI steps run on a vision model; when it is unavailable the app says so and labels sample results as demo.</p>
+  </div>
+
+  <p class="fw-foot">IVA Enterprise &middot; AI Humane Technologies &middot; <a href="/login">Sign in</a> &middot; <a href="/">Field-notes prototype</a></p>
+</div>
+
+<script>
+const DETAILS = {
+  supervisor: ['Supervisor assigns the task',
+    'The supervisor creates an inspection ticket on the Supervisor dashboard: task name, engineer email, priority, due date and notes. <span class="fw-screen">Screen: /supervisor</span>'],
+  ticket: ['Enterprise ticket created',
+    'With Jira, ServiceNow or Zoho credentials configured, the ticket is created in that platform too. Until then the connector runs in demo mode: the ticket is tracked in this app and the sync is logged, clearly labeled demo.'],
+  engineer: ['Engineer dashboard',
+    'Engineers sign in with their Google account and see their assigned tickets with priority, due date and supervisor notes. They accept the ticket, then start the inspection. <span class="fw-screen">Screen: /engineer</span>'],
+  iva: ['IVA Visual Assistant',
+    'On site, the engineer captures the batch with the live camera (photo upload as fallback) and can ask IVA questions while working. The vision model detects every orange, draws its box, and classifies it good, bad or needs-review with a short reason. If the AI is unavailable the app labels the sample result as demo instead of guessing.'],
+  report: ['Inspection report',
+    'The engineer verifies the AI boxes and counts, adds a written report, and submits. Nothing goes to the supervisor without the engineer\'s confirmation.'],
+  approval: ['Supervisor approval',
+    'The supervisor reviews the photos, the AI findings and the engineer\'s report, then approves, rejects with a note, or sends the ticket back for reinspection. <span class="fw-screen">Screen: /supervisor</span>'],
+  closed: ['Enterprise ticket updated, task closed',
+    'The decision is written to the ticket\'s full audit trail, from assignment to approval, and synced back to the originating Jira, ServiceNow or Zoho ticket when that connector is configured.'],
+};
+document.querySelectorAll('[data-d]').forEach(el => {
+  el.addEventListener('click', () => {
+    const d = DETAILS[el.dataset.d];
+    if (!d) return;
+    document.getElementById('d-title').textContent = d[0];
+    document.getElementById('d-body').innerHTML = d[1];
+    document.getElementById('detail').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
+});
+</script>
+</body>
+</html>
