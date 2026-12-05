@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supervisor - IVA Enterprise</title>
+<link rel="stylesheet" href="enterprise.css">
+</head>
+<body>
+<div class="topbar">
+  <span class="logo">IVA</span>
+  <span class="title">Supervisor</span>
+  <span class="sub">Assign and review inspection tickets</span>
+  <span class="spacer"></span>
+  <span class="who" id="who"></span>
+  <button class="btn ghost small" id="logout">Sign out</button>
+</div>
+<div class="wrap">
+  <div id="msg"></div>
+
+  <div class="card" id="integrations"></div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>New inspection ticket</h2>
+      <p class="hint">Assigns work to a field engineer. In demo mode the ticket stays in this app and the demo engineer can see every ticket you create, so you can try both roles; with Jira / ServiceNow / Zoho credentials it is created there too.</p>
+      <div class="row">
+        <div class="field"><label>Task name *</label><input id="f-title" placeholder="Orange quality inspection"></div>
+        <div class="field"><label>Engineer email *</label><input id="f-email" placeholder="engineer@company.com"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>Platform</label>
+          <select id="f-platform">
+            <option value="iva">In-app only (default)</option>
+            <option value="jira">Jira</option>
+            <option value="servicenow">ServiceNow</option>
+            <option value="zoho">Zoho</option>
+          </select>
+        </div>
+        <div class="field"><label>Ticket ID (optional)</label><input id="f-ticket" placeholder="e.g. JIRA-123"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>Priority</label>
+          <select id="f-priority"><option>Low</option><option selected>Medium</option><option>High</option><option>Critical</option></select>
+        </div>
+        <div class="field"><label>Due date</label><input id="f-due" type="date"></div>
+      </div>
+      <div class="field"><label>Description</label><textarea id="f-desc" placeholder="Inspect the batch and report good vs defective counts."></textarea></div>
+      <button class="btn primary" id="create">Assign ticket</button>
+    </div>
+
+    <div class="card">
+      <h2>Tickets</h2>
+      <p class="hint">Every ticket and its live status. Submitted tickets wait for your review.</p>
+      <div class="tabs" id="filters">
+        <a href="#" data-f="" class="on">All</a>
+        <a href="#" data-f="assigned">Assigned</a>
+        <a href="#" data-f="in_progress">In progress</a>
+        <a href="#" data-f="submitted">Awaiting review</a>
+        <a href="#" data-f="approved">Approved</a>
+        <a href="#" data-f="rejected">Rejected</a>
+      </div>
+      <div id="tasklist"></div>
+    </div>
+  </div>
+
+  <div class="card" id="review-card" style="display:none">
+    <h2>Review: <span id="rv-name"></span></h2>
+    <div class="taskcard" id="rv-detail"></div>
+    <div id="rv-images"></div>
+    <div id="rv-report"></div>
+    <div class="field mt"><label>Note to the engineer (optional)</label><input id="rv-comment" placeholder="e.g. Please recheck crate 4."></div>
+    <div class="mt">
+      <button class="btn green" id="approve">Approve &amp; close</button>
+      <button class="btn red" id="reject">Reject - send back</button>
+      <button class="btn ghost" id="rv-close">Back to list</button>
+    </div>
+  </div>
+
+  <div class="card" id="history-card" style="display:none">
+    <h2>Audit trail: <span id="hi-name"></span></h2>
+    <div class="history" id="history"></div>
+    <button class="btn ghost small mt" id="hi-close">Close</button>
+  </div>
+</div>
+<script>
+let me = null, filter = '', allTasks = [];
+async function api(url, opts) {
+  const r = await fetch(url, opts && opts.body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(opts.body) } : opts);
+  if (r.status === 401 || r.status === 403) { location.href = '/login'; throw new Error('auth'); }
+  const d = await r.json().catch(() => ({}));
+  return { ok: r.ok, data: d };
+}
+function show(msg, cls) { const el = document.getElementById('msg'); el.innerHTML = '<div class="notice ' + (cls || 'info') + '">' + msg + '</div>'; el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function fmt(ts) { return ts ? new Date(ts).toLocaleString() : '-'; }
+function counts(dets) {
+  const c = { good: 0, bad: 0, review: 0 };
+  (dets || []).forEach(d => { c[d.classification] = (c[d.classification] || 0) + 1; });
+  return c;
+}
+
+async function init() {
+  const m = await api('/api/me');
+  me = m.data;
+  document.getElementById('who').innerHTML = me.demo
+    ? 'Demo supervisor <span class="badge demo">DEMO</span>'
+    : '<b>' + esc(me.name || me.email) + '</b>';
+  const integ = await api('/api/integrations');
+  document.getElementById('integrations').innerHTML =
+    '<h2>Ticketing integrations</h2><div class="meta">' +
+    ['jira', 'servicenow', 'zoho'].map(k => {
+      const i = integ.data[k];
+      return '<span style="margin-right:18px"><span class="badge platform">' + k + '</span> ' +
+        (i.configured ? '<span class="badge good">connected</span>' : '<span class="badge demo">demo mode - no credentials</span>') + '</span>';
+    }).join('') +
+    '<div class="muted" style="margin-top:6px">Without credentials, tickets are tracked in this app and labeled demo; nothing here fakes an external system.</div></div>';
+  loadTasks();
+}
+
+async function loadTasks() {
+  const el = document.getElementById('tasklist');
+  el.innerHTML = '<p class="muted">Loading tickets...</p>';
+  const r = await api('/api/tasks');
+  if (!r.ok) { el.innerHTML = '<div class="notice err">Could not load tickets (' + esc(r.data.error || 'server error') + '). <a href="javascript:loadTasks()">Retry</a></div>'; return; }
+  allTasks = r.data.tasks || [];
+  renderTasks();
+}
+
+function renderTasks() {
+  const list = filter ? allTasks.filter(t => t.status === filter) : allTasks;
+  const el = document.getElementById('tasklist');
+  if (!list.length) { el.innerHTML = '<p class="muted">No tickets here yet.</p>'; return; }
+  el.innerHTML = list.map(t =>
+    '<div class="card taskcard" style="margin-bottom:10px">' +
+    '<div class="top"><span class="name">' + esc(t.title) + '</span>' +
+    '<span class="badge ' + t.status + '">' + t.status.replace('_', ' ') + '</span>' +
+    '<span class="badge prio-' + esc(t.priority) + '">' + esc(t.priority) + '</span>' +
+    (t.platform && t.platform !== 'iva' ? '<span class="badge platform">' + esc(t.platform) + '</span>' : '') + '</div>' +
+    '<div class="meta"><span>' + esc(t.ticketId || t.id) + '</span><span>engineer: ' + esc(t.assigneeEmail) + '</span>' +
+    (t.dueDate ? '<span>due: ' + esc(t.dueDate) + '</span>' : '') +
+    '<span>updated: ' + fmt(t.updatedAt) + '</span></div>' +
+    (t.description ? '<div class="desc">' + esc(t.description) + '</div>' : '') +
+    '<div class="actions">' +
+    (t.status === 'submitted' ? '<button class="btn small primary" onclick="openReview(\'' + t.id + '\')">Review</button>' : '') +
+    '<button class="btn small ghost" onclick="openHistory(\'' + t.id + '\')">Audit trail</button>' +
+    (t.inspection && t.inspection.classification ? '<span class="badge ' + t.inspection.classification + '">AI: ' + t.inspection.classification + '</span>' : '') +
+    '</div></div>'
+  ).join('');
+}
+
+document.getElementById('filters').addEventListener('click', e => {
+  e.preventDefault();
+  const a = e.target.closest('a'); if (!a) return;
+  filter = a.dataset.f;
+  document.querySelectorAll('#filters a').forEach(x => x.classList.toggle('on', x === a));
+  renderTasks();
+});
+
+document.getElementById('create').onclick = async () => {
+  const body = {
+    title: document.getElementById('f-title').value.trim(),
+    assigneeEmail: document.getElementById('f-email').value.trim(),
+    platform: document.getElementById('f-platform').value,
+    ticketId: document.getElementById('f-ticket').value.trim(),
+    priority: document.getElementById('f-priority').value,
+    dueDate: document.getElementById('f-due').value,
+    description: document.getElementById('f-desc').value.trim(),
+  };
+  if (!body.title || !body.assigneeEmail) { show('Task name and engineer email are required.', 'warn'); return; }
+  const r = await api('/api/tasks', { body });
+  if (r.ok) {
+    show('Ticket ' + r.data.task.ticketId + ' assigned to ' + body.assigneeEmail +
+      (body.platform !== 'iva' ? ' (' + body.platform + ' connector in demo mode - sync logged)' : ''), 'ok');
+    ['f-title', 'f-email', 'f-ticket', 'f-desc'].forEach(id => document.getElementById(id).value = '');
+    loadTasks();
+  } else show(r.data.error || 'Could not create ticket.', 'err');
+};
+
+let current = null;
+async function openReview(id) {
+  current = id;
+  const r = await api('/api/tasks/' + id);
+  const t = r.data.task;
+  document.getElementById('review-card').style.display = '';
+  document.getElementById('rv-name').textContent = t.title + ' (' + (t.ticketId || t.id) + ')';
+  document.getElementById('rv-detail').innerHTML =
+    '<div class="meta"><span>engineer: ' + esc(t.assigneeEmail) + '</span><span>status: <b>' + t.status + '</b></span><span>submitted: ' + fmt(t.submittedAt) + '</span></div>' +
+    (t.inspection.comments ? '<div class="desc mt"><b>Engineer report:</b> ' + esc(t.inspection.comments) + '</div>' : '');
+  document.getElementById('rv-images').innerHTML = (t.inspection.images || []).filter(im => im.dataUrl).map(im =>
+    '<img src="' + im.dataUrl + '" style="max-width:180px;border-radius:10px;margin:8px 8px 0 0;border:1px solid var(--line)">').join('') ||
+    '<p class="muted">No images attached.</p>';
+  const ins = t.inspection;
+  if (ins && ins.classification) {
+    const c = counts(ins.detections);
+    const demo = (ins.summary || '').indexOf('demo') >= 0;
+    document.getElementById('rv-report').innerHTML =
+      '<div class="notice ' + (demo ? 'warn' : 'info') + '" style="margin-top:12px"><b>AI inspection report' +
+      (demo ? ' (demo analysis)' : '') + ':</b> verdict <b>' + esc(ins.classification) + '</b>' +
+      (ins.confidence !== null ? ' at ' + Math.round(ins.confidence * 100) + '% confidence' : '') + ' - ' +
+      esc(ins.summary) + '<br>good: ' + c.good + ', bad: ' + c.bad + ', needs review: ' + c.review + '</div>';
+  } else {
+    document.getElementById('rv-report').innerHTML = '';
+  }
+  document.getElementById('review-card').scrollIntoView({ behavior: 'smooth' });
+}
+document.getElementById('rv-close').onclick = () => { document.getElementById('review-card').style.display = 'none'; };
+async function decide(decision) {
+  const comment = document.getElementById('rv-comment').value.trim();
+  const r = await api('/api/tasks/' + current + '/review', { body: { decision, comment } });
+  if (r.ok) {
+    show('Ticket ' + current + (decision === 'approve' ? ' approved and closed.' : ' sent back to the engineer.'), decision === 'approve' ? 'ok' : 'warn');
+    document.getElementById('review-card').style.display = 'none';
+    document.getElementById('rv-comment').value = '';
+    loadTasks();
+  } else show(r.data.error || 'Review failed.', 'err');
+}
+document.getElementById('approve').onclick = () => decide('approve');
+document.getElementById('reject').onclick = () => decide('reject');
+
+async function openHistory(id) {
+  const r = await api('/api/tasks/' + id);
+  const t = r.data.task;
+  document.getElementById('history-card').style.display = '';
+  document.getElementById('hi-name').textContent = t.title + ' (' + (t.ticketId || t.id) + ')';
+  document.getElementById('history').innerHTML = (t.history || []).map(h =>
+    '<div><b>' + esc(h.action) + '</b> - ' + esc(h.actor) + ' <span class="muted">' + fmt(h.ts) + (h.detail ? ' - ' + esc(h.detail) : '') + '</span></div>').join('');
+  document.getElementById('history-card').scrollIntoView({ behavior: 'smooth' });
+}
+document.getElementById('hi-close').onclick = () => { document.getElementById('history-card').style.display = 'none'; };
+
+document.getElementById('logout').onclick = async () => { await api('/api/auth/logout', { body: {} }); location.href = '/login'; };
+init().catch(() => {});
+</script>
+</body>
+</html>
